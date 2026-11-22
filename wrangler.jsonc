@@ -50,12 +50,13 @@
   "vars": {
     // Set to "true" only in .dev.vars, so replay can target localhost while developing.
     "ALLOW_PRIVATE_REPLAY": "false"
-  }
+  },
 
-  // Custom domains (uncomment after the first deploy, or add them in the dashboard
-  // under Workers & Pages → endpoints → Settings → Domains & Routes):
-  // "routes": [
-  //   { "pattern": "mock.baniamin.com", "custom_domain": true },
-  //   { "pattern": "hook.baniamin.com", "custom_domain": true }
-  // ]
+  // Custom domains: each tool on its own host, plus endpoints.baniamin.com with a landing
+  // page and both tools under /mock and /hook. Cloudflare creates DNS + certificates.
+  "routes": [
+    { "pattern": "mock.baniamin.com", "custom_domain": true },
+    { "pattern": "hook.baniamin.com", "custom_domain": true },
+    { "pattern": "endpoints.baniamin.com", "custom_domain": true }
+  ]
 }
