@@ -1,0 +1,61 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "endpoints",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  // global_fetch_strictly_public: replay requests always leave through the public
+  // internet, never straight into another Worker or origin on this account.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "observability": { "enabled": true },
+
+  // Lets a bare `npx wrangler deploy` (e.g. Cloudflare's Git builds) work from a clean
+  // checkout: wrangler runs this first, so the SPA in dist/client always exists.
+  "build": { "command": "npm run build:only" },
+
+  // The Vue SPA. Mock calls (/x/*), webhook captures (/h/*) and the JSON API (/api/*)
+  // run the Worker; every other path is a static asset, with SPA fallback for the router.
+  "assets": {
+    "directory": "./dist/client",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/x/*", "/h/*"]
+  },
+
+  // Mock definitions (JSON, 30-day TTL that is extended on every edit).
+  // Leave "id" out and `wrangler deploy` creates the namespace for you, or run
+  // `npx wrangler kv namespace create MOCKS` and paste the id here.
+  "kv_namespaces": [{ "binding": "MOCKS" }],
+
+  // One SQLite-backed Durable Object per webhook inspector (history + live WebSocket)
+  // and one per mock (its request log). SQLite storage is what the Free plan allows.
+  "durable_objects": {
+    "bindings": [
+      { "name": "INSPECTOR", "class_name": "Inspector" },
+      { "name": "MOCK_LOG", "class_name": "MockLog" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Inspector", "MockLog"] }],
+
+  // Workers Rate Limiting (works on the Free plan). Period must be 10 or 60 seconds.
+  "ratelimits": [
+    // creating mocks / inspectors, per client IP
+    { "name": "CREATE_LIMITER", "namespace_id": "5101", "simple": { "limit": 10, "period": 60 } },
+    // calls to one mock, keyed by mock id
+    { "name": "MOCK_LIMITER", "namespace_id": "5102", "simple": { "limit": 120, "period": 60 } },
+    // requests captured by one inspector, keyed by inspector id
+    { "name": "HOOK_LIMITER", "namespace_id": "5103", "simple": { "limit": 120, "period": 60 } },
+    // replays from one inspector
+    { "name": "REPLAY_LIMITER", "namespace_id": "5104", "simple": { "limit": 20, "period": 60 } }
+  ],
+
+  "vars": {
+    // Set to "true" only in .dev.vars, so replay can target localhost while developing.
+    "ALLOW_PRIVATE_REPLAY": "false"
+  }
+
+  // Custom domains (uncomment after the first deploy, or add them in the dashboard
+  // under Workers & Pages → endpoints → Settings → Domains & Routes):
+  // "routes": [
+  //   { "pattern": "mock.baniamin.com", "custom_domain": true },
+  //   { "pattern": "hook.baniamin.com", "custom_domain": true }
+  // ]
+}
