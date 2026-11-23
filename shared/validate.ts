@@ -23,6 +23,9 @@ function int(v: unknown, min: number, max: number, field: string, fallback: numb
   return Math.max(min, Math.min(max, Math.round(n)))
 }
 
+/** Workers can't send 1xx responses (new Response() throws), so the lowest status is 200. */
+const MIN_STATUS = 200
+
 const TOKEN_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 
 function headers(v: unknown, field: string): Header[] {
@@ -52,7 +55,7 @@ function response(v: unknown, field: string): MockResponse {
   return {
     id: str(v.id, 32, `${field} id`) || crypto.randomUUID().slice(0, 8),
     name: str(v.name, 60, `${field} name`).trim() || 'Response',
-    status: int(v.status, 100, 599, `${field} status`, 200),
+    status: int(v.status, MIN_STATUS, 599, `${field} status`, 200),
     contentType: str(v.contentType, 200, `${field} content type`, 'application/json').replace(/[\r\n]/g, '').trim() || 'application/json',
     headers: headers(v.headers, `${field} headers`),
     body,
@@ -84,7 +87,7 @@ function endpoint(v: unknown, i: number): MockEndpoint {
     },
     error: {
       rate: int(error.rate, 0, 100, `${field} error rate`, 0),
-      status: int(error.status, 100, 599, `${field} error status`, 500),
+      status: int(error.status, MIN_STATUS, 599, `${field} error status`, 500),
       body: str(error.body, 8192, `${field} error body`),
     },
   }
@@ -120,7 +123,7 @@ export function validateHookResponse(v: unknown): HookResponseConfig {
   const body = str(v.body, LIMITS.hookResponseBodyBytes * 4, 'Body')
   if (byteLength(body) > LIMITS.hookResponseBodyBytes) throw new ValidationError(`Body is larger than ${LIMITS.hookResponseBodyBytes / 1024} KB`)
   return {
-    status: int(v.status, 100, 599, 'Status', 200),
+    status: int(v.status, MIN_STATUS, 599, 'Status', 200),
     contentType: str(v.contentType, 200, 'Content type', 'application/json').replace(/[\r\n]/g, '').trim() || 'text/plain',
     headers: headers(v.headers, 'Headers'),
     body,

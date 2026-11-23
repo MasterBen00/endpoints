@@ -66,7 +66,8 @@ export function selectResponse(
   const statusRaw = query.get(CONTROL.statusParam) ?? headers.get(CONTROL.statusHeader)
   if (statusRaw) {
     const status = Number(statusRaw)
-    if (Number.isInteger(status) && status >= 100 && status <= 599) {
+    // 1xx is ignored: a Worker cannot send informational responses (it would be a 500).
+    if (Number.isInteger(status) && status >= 200 && status <= 599) {
       const r = ep.responses.find((x) => x.status === status)
       if (r) return { response: r, explicit: true }
       // Not defined: answer with that status and an empty body.

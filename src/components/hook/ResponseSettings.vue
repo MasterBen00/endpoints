@@ -49,7 +49,7 @@ async function save() {
     <div class="grid gap-3 sm:grid-cols-[6rem_1fr_8rem]">
       <div>
         <label class="label" for="hr-status">Status</label>
-        <input id="hr-status" v-model.number="draft.status" type="number" min="100" max="599" class="field field-sm mono" />
+        <input id="hr-status" v-model.number="draft.status" type="number" min="200" max="599" class="field field-sm mono" />
       </div>
       <div>
         <label class="label" for="hr-ct">Content type</label>

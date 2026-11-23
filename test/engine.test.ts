@@ -81,6 +81,10 @@ describe('response selection', () => {
     expect(r.body).toBe('')
   })
 
+  it('ignores 1xx overrides, which a Worker cannot send', () => {
+    expect(resolveMock(def, req('/users/1?__status=101'), () => 0.99).status).toBe(200)
+  })
+
   it('hides __control params from templates', () => {
     const r = resolveMock(def, req('/users/9?q=a&__delay=0'), () => 0.99)
     expect(JSON.parse(r.body)).toEqual({ id: '9', q: 'a' })

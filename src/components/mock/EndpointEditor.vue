@@ -117,7 +117,7 @@ const bodySize = computed(() => new Blob([active.value.body]).size)
         <div class="grid gap-3 sm:grid-cols-[6rem_1fr_1fr]">
           <div>
             <label class="label" :for="`s-${active.id}`">Status</label>
-            <input :id="`s-${active.id}`" v-model.number="active.status" type="number" min="100" max="599" class="field field-sm mono" />
+            <input :id="`s-${active.id}`" v-model.number="active.status" type="number" min="200" max="599" class="field field-sm mono" />
           </div>
           <div>
             <label class="label" :for="`n-${active.id}`">Name</label>
@@ -190,7 +190,7 @@ const bodySize = computed(() => new Blob([active.value.body]).size)
         <input v-model.number="ep.error.rate" type="range" min="0" max="100" step="5" class="mt-3 w-full accent-[#fb7185]" aria-label="Error rate" />
         <div class="mt-2 flex items-center gap-2">
           <span class="text-sm text-muted">fail with</span>
-          <input v-model.number="ep.error.status" type="number" min="100" max="599" class="field field-sm mono w-24" aria-label="Error status" />
+          <input v-model.number="ep.error.status" type="number" min="200" max="599" class="field field-sm mono w-24" aria-label="Error status" />
         </div>
         <p class="mt-3 text-xs text-faint">Never applied when a response is picked explicitly with <code class="font-mono">?__status</code>.</p>
       </div>
