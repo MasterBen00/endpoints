@@ -35,6 +35,12 @@ export class Inspector extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     this.sql = ctx.storage.sql
+    this.createTables()
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
+  }
+
+  /** Also run after deleteAll(), which drops the tables while this instance stays alive. */
+  private createTables(): void {
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS reqs (
@@ -45,7 +51,6 @@ export class Inspector extends DurableObject<Env> {
         stored INTEGER NOT NULL
       );
     `)
-    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
   }
 
   // ---- meta helpers --------------------------------------------------------------
@@ -210,6 +215,8 @@ export class Inspector extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) ws.close(4404, 'Inspector deleted')
     await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
+    // Without this, later captures / API calls to the deleted id hit "no such table" (500, not 404).
+    this.createTables()
   }
 
   // ---- WebSocket ------------------------------------------------------------------

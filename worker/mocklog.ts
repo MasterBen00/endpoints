@@ -13,8 +13,13 @@ export class MockLog extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     this.sql = ctx.storage.sql
-    this.sql.exec('CREATE TABLE IF NOT EXISTS log (seq INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)')
+    this.createTables()
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
+  }
+
+  /** Also run after deleteAll(), which drops the table while this instance stays alive. */
+  private createTables(): void {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS log (seq INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)')
   }
 
   async append(entry: NewLogEntry): Promise<void> {
@@ -43,6 +48,7 @@ export class MockLog extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) ws.close(4404, 'Mock deleted')
     await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
+    this.createTables()
   }
 
   /** WebSocket upgrade; the Worker has already checked the edit token. */
