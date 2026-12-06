@@ -2,6 +2,7 @@
 
 import { LIMITS } from './limits'
 import { findEndpoint, pathExists } from './matching'
+import { inspectRequestContract } from './request-contract'
 import { renderTemplate } from './template'
 import type { DelayConfig, Header, MockDefinition, MockEndpoint, MockResponse } from './types'
 
@@ -12,6 +13,7 @@ export interface MockRequest {
   query: URLSearchParams
   headers: Headers
   bodyText: string
+  bodyTruncated?: boolean
 }
 
 export interface MockResult {
@@ -22,6 +24,7 @@ export interface MockResult {
   endpointId: string | null
   responseName: string | null
   injected: boolean
+  validationIssues?: string[]
 }
 
 /** Query params / headers that steer the mock and are hidden from templates. */
@@ -125,6 +128,21 @@ export function resolveMock(def: MockDefinition, req: MockRequest, random: () =>
   }
 
   const { endpoint: ep, params } = match
+  const validation = ep.contract && inspectRequestContract(ep.contract, req, params)
+  const validationIssues = validation && validation.issues.length ? validation.issues : undefined
+  if (def.strictValidation && validationIssues) {
+    return {
+      status: validation && validation.tooLarge ? 413 : 400,
+      headers: [['Content-Type', 'application/json; charset=utf-8']],
+      body: JSON.stringify({ error: 'Request does not match the imported contract', issues: validationIssues }),
+      delayMs: 0,
+      endpointId: ep.id,
+      responseName: 'validation rejected',
+      injected: false,
+      validationIssues,
+    }
+  }
+  const validationLog = validationIssues ? { validationIssues } : {}
   const contentTypeIn = req.headers.get('content-type') ?? ''
   const headerMap: Record<string, string> = {}
   req.headers.forEach((v, k) => (headerMap[k.toLowerCase()] = v))
@@ -156,6 +174,7 @@ export function resolveMock(def: MockDefinition, req: MockRequest, random: () =>
       endpointId: ep.id,
       responseName: 'injected error',
       injected: true,
+      ...validationLog,
     }
   }
 
@@ -176,5 +195,6 @@ export function resolveMock(def: MockDefinition, req: MockRequest, random: () =>
     endpointId: ep.id,
     responseName: r.name,
     injected: false,
+    ...validationLog,
   }
 }

@@ -31,7 +31,7 @@ const baseUrl = computed(() => mockBaseUrl(id.value))
 const editUrl = computed(() => (token.value ? mockEditUrl(id.value, token.value) : ''))
 
 function toDef(m: MockView): MockDefinition {
-  return JSON.parse(JSON.stringify({ name: m.name, source: m.source, cors: m.cors, endpoints: m.endpoints })) as MockDefinition
+  return JSON.parse(JSON.stringify({ name: m.name, source: m.source, cors: m.cors, endpoints: m.endpoints, strictValidation: m.strictValidation })) as MockDefinition
 }
 const savedJson = ref('')
 const dirty = computed(() => !!draft.value && JSON.stringify(draft.value) !== savedJson.value)
@@ -300,6 +300,13 @@ watch(id, load, { immediate: true })
       </div>
       <div class="card !rounded-3xl p-5 sm:p-6">
         <h2 class="font-display text-lg font-semibold">Limits &amp; lifetime</h2>
+        <div v-if="draft.endpoints.some(endpoint => endpoint.contract)" class="mt-4 space-y-1">
+          <div class="flex items-center justify-between gap-4">
+            <p class="font-semibold">Strict request validation</p>
+            <Toggle :model-value="draft.strictValidation === true" label="Reject request contract mismatches" @update:model-value="draft.strictValidation = $event" />
+          </div>
+          <p class="text-sm text-muted">Imported checks report mismatches in the request log. Enable strict validation to reject mismatched requests.</p>
+        </div>
         <ul class="mt-3 space-y-1.5 text-sm text-muted">
           <li>Lives {{ LIMITS.mockTtlDays }} days after the last save (now: {{ daysLeft(mock.expiresAt) }} left)</li>
           <li>Up to {{ LIMITS.endpointsPerMock }} endpoints, {{ LIMITS.responsesPerEndpoint }} responses each, {{ LIMITS.responseBodyBytes / 1024 }} KB per body</li>

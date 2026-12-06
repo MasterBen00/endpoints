@@ -144,7 +144,7 @@ export async function serveMock(c: Context<{ Bindings: Env }>, id: string, subPa
   const { bytes, truncated } = await readLimited(req.body, 256 * 1024)
   const bodyText = new TextDecoder().decode(bytes)
 
-  const result = resolveMock(mock, { method: req.method, path: subPath, query: url.searchParams, headers: req.headers, bodyText })
+  const result = resolveMock(mock, { method: req.method, path: subPath, query: url.searchParams, headers: req.headers, bodyText, bodyTruncated: truncated })
   if (result.delayMs > 0) await sleep(result.delayMs)
 
   const extra: Header[] = [['X-Mock-Endpoint', result.endpointId ?? 'none']]
@@ -161,6 +161,7 @@ export async function serveMock(c: Context<{ Bindings: Env }>, id: string, subPa
     headers: reqHeaders,
     body: bodyText.slice(0, LIMITS.mockLogBodyBytes),
     bodyTruncated: truncated || bodyText.length > LIMITS.mockLogBodyBytes,
+    ...(result.validationIssues ? { validationIssues: result.validationIssues } : {}),
   })
   return respond(result.status, headers, req.method === 'HEAD' ? null : result.body)
 }

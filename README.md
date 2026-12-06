@@ -21,6 +21,7 @@ These tools are linked from [DevTools](https://tools.baniamin.com). They live in
 - **Templating** in response bodies and header values: `{{params.id}}`, `{{query.page || 1}}`, `{{headers.user-agent}}`, `{{body.user.name}}`, `{{method}}`, `{{path}}`, `{{uuid}}`, `{{now}}`, `{{timestamp}}`, `{{randomInt 1 100}}`. In JSON bodies, substituted strings are JSON-escaped, so a quote in a query parameter can't break the document.
 - **CORS** is on by default and configurable: origins, allowed headers, credentials and max-age. OPTIONS preflight is answered automatically.
 - **Request log**: the last 100 calls, streamed live over a WebSocket.
+- **Imported request validation**: checks required query, path, header and cookie fields plus body presence, media type, JSON syntax, and common JSON shapes. Mismatches appear in the request log while the mock still returns its normal response. Turn on **Strict request validation** in Settings to return 400 for mismatches or 413 when a JSON body exceeds the 256 KB validation limit. The checks cover basic types, required properties, arrays and `allOf`, including local references. They cover a subset of OpenAPI and apply to newly imported contracts.
 - **Try it** panel in the editor, with a copyable curl command.
 
 ### Webhook inspector
@@ -29,7 +30,8 @@ These tools are linked from [DevTools](https://tools.baniamin.com). They live in
 - **Replay** a request (method, headers, body) to another URL. The Worker sends it, with private targets blocked, and the UI shows the response.
 - **Copy as curl**. Binary bodies are piped through `base64 -d`.
 - **Custom response**: status, content type, headers, body and delay, with presets (204, 500, 429 + Retry-After…).
-- **Search and filter** by method or by text across the path, headers and body. **Clear history**, **delete inspector**.
+- **Search and filter** by method or by text across the path, headers and inlined text bodies. The search notes when separate large bodies, binary content or truncation leave coverage incomplete. **Clear history**, **delete inspector**.
+- **Redact & export** creates a JSON fixture from the selected request in the browser. Review the preview, add field names to redact, and choose which parts to include. Common credential fields are redacted by default. The export omits the source address, capture identifiers, and unsupported or truncated bodies.
 - **HMAC signature check** for Stripe, GitHub, Slack, Shopify and custom headers. It runs with WebCrypto in the browser, so the secret never leaves it.
 
 ## Architecture

@@ -2,6 +2,7 @@
 
 import { LIMITS } from './limits'
 import { normalizePath } from './matching'
+import { normalizeRequestContract } from './request-contract'
 import { HTTP_METHODS, type CorsConfig, type HookResponseConfig, type EndpointMethod, type Header, type MockDefinition, type MockEndpoint, type MockResponse } from './types'
 
 export class ValidationError extends Error {}
@@ -73,6 +74,7 @@ function endpoint(v: unknown, i: number): MockEndpoint {
   const delay = isObj(v.delay) ? v.delay : {}
   const error = isObj(v.error) ? v.error : {}
   const mode = delay.mode === 'fixed' || delay.mode === 'random' ? delay.mode : 'none'
+  const contract = normalizeRequestContract(v.contract)
   return {
     id: str(v.id, 32, `${field} id`) || crypto.randomUUID().slice(0, 8),
     method: method as EndpointMethod,
@@ -90,6 +92,7 @@ function endpoint(v: unknown, i: number): MockEndpoint {
       status: int(error.status, MIN_STATUS, 599, `${field} error status`, 500),
       body: str(error.body, 8192, `${field} error body`),
     },
+    ...(contract ? { contract } : {}),
   }
 }
 
@@ -113,6 +116,7 @@ export function validateDefinition(v: unknown): MockDefinition {
     source: v.source === 'openapi' ? 'openapi' : 'manual',
     cors: cors(v.cors),
     endpoints: v.endpoints.map(endpoint),
+    ...(v.strictValidation === true ? { strictValidation: true } : {}),
   }
   if (byteLength(JSON.stringify(def)) > LIMITS.mockBytes) throw new ValidationError(`The mock is larger than ${LIMITS.mockBytes / 1024} KB`)
   return def

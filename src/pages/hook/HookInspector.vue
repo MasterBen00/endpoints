@@ -14,6 +14,7 @@ import { hookUrl, hookViewUrl, toolHref } from '../../lib/host'
 import { useLive } from '../../lib/live'
 import { forgetHook, fragmentParam, rememberHook, savedHooks } from '../../lib/saved'
 import { notify } from '../../lib/toast'
+import { captureSearch } from '../../lib/webhook-fixture'
 
 const route = useRoute()
 const router = useRouter()
@@ -61,7 +62,11 @@ const live = useLive(
     if (m.type === 'request') {
       requests.value = [m.request, ...requests.value.filter((r) => r.id !== m.request.id)].slice(0, LIMITS.hookRequests)
       fresh.value.add(m.request.id)
-      if (!selectedId.value || follow.value) selectedId.value = m.request.id
+      if ((!selectedId.value || follow.value) && filtered.value.some((request) => request.id === m.request.id)) {
+        selectedId.value = m.request.id
+      } else if (selectedId.value && !requests.value.some((request) => request.id === selectedId.value)) {
+        selectedId.value = filtered.value[0]?.id ?? null
+      }
       document.title = `(${requests.value.length}) Webhook Inspector`
     } else if (m.type === 'cleared') {
       requests.value = []
@@ -77,23 +82,20 @@ const live = useLive(
 const search = ref('')
 const methodFilter = ref<string>('ALL')
 const follow = ref(true)
-const methodsSeen = computed(() => [...new Set(requests.value.map((r) => r.method))])
+const methodsSeen = computed(() => [...new Set([
+  ...requests.value.map((request) => request.method),
+  ...(methodFilter.value === 'ALL' ? [] : [methodFilter.value]),
+])])
 
-function haystack(r: CapturedRequest): string {
-  let body = ''
-  if (r.body) {
-    try {
-      body = atob(r.body).slice(0, 20_000)
-    } catch {
-      /* ignore */
-    }
-  }
-  return `${r.method} ${r.path}?${r.query} ${r.headers.map(([k, v]) => `${k}: ${v}`).join('\n')} ${r.ip ?? ''} ${body}`.toLowerCase()
-}
-
+const methodRequests = computed(() => requests.value.filter(r => methodFilter.value === 'ALL' || r.method === methodFilter.value))
+const indexedRequests = computed(() => methodRequests.value.map(request => ({ request, ...captureSearch(request) })))
+const searchCoverage = computed(() => {
+  const incomplete = indexedRequests.value.filter(item => item.coverage !== 'complete').length
+  return incomplete ? `Body search coverage is partial for ${incomplete} of ${methodRequests.value.length} requests. Large bodies loaded separately and binary bodies are excluded. Truncated bodies may only match their stored text.` : ''
+})
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase()
-  return requests.value.filter((r) => (methodFilter.value === 'ALL' || r.method === methodFilter.value) && (!q || haystack(r).includes(q)))
+  return q ? indexedRequests.value.filter(item => item.text.includes(q)).map(item => item.request) : methodRequests.value
 })
 
 const selected = computed(() => requests.value.find((r) => r.id === selectedId.value) ?? null)
@@ -101,7 +103,7 @@ const selected = computed(() => requests.value.find((r) => r.id === selectedId.v
 function select(r: CapturedRequest) {
   selectedId.value = r.id
   showDetailOnMobile.value = true
-  follow.value = r.id === requests.value[0]?.id
+  follow.value = r.id === filtered.value[0]?.id
   // On phones the detail replaces the list: bring it into view.
   if (window.innerWidth < 1024) void nextTick(() => detailEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
 }
@@ -253,6 +255,7 @@ watch(id, load, { immediate: true })
               type="button"
               class="rounded-full border px-2.5 py-1 font-mono text-[0.6875rem] font-semibold transition-colors"
               :class="methodFilter === m ? 'border-signal bg-surface-2 text-fg' : 'border-line text-muted hover:text-fg'"
+              :aria-pressed="methodFilter === m"
               @click="methodFilter = m"
             >
               {{ m }}
@@ -265,6 +268,7 @@ watch(id, load, { immediate: true })
             <input v-model="follow" type="checkbox" class="accent-[#5b8cff]" /> follow new
           </label>
         </p>
+        <p v-if="search.trim() && searchCoverage" class="clear-both px-2 py-1 text-xs text-muted" role="status">{{ searchCoverage }}</p>
         <ul class="scroll-thin max-h-[26rem] overflow-auto lg:max-h-[calc(100dvh-15rem)]">
           <li v-for="r in filtered" :key="r.id" :class="{ 'flash-in': fresh.has(r.id) }" class="rounded-2xl">
             <button
@@ -284,7 +288,10 @@ watch(id, load, { immediate: true })
             </button>
           </li>
         </ul>
-        <p v-if="!filtered.length" class="p-4 text-center text-sm text-muted">No requests match.</p>
+        <p v-if="!filtered.length" class="p-4 text-center text-sm text-muted">
+          No requests match.
+          <button type="button" class="underline" @click="search = ''; methodFilter = 'ALL'">Clear filters</button>
+        </p>
       </aside>
 
       <section ref="detailEl" class="card min-w-0 scroll-mt-4 !rounded-3xl p-4 sm:p-6" :class="{ 'hidden lg:block': !showDetailOnMobile }">

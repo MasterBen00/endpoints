@@ -8,6 +8,7 @@
 import { LIMITS } from './limits'
 import { newEndpoint, newResponse, shortId } from './defaults'
 import { normalizePath } from './matching'
+import { importRequestContract } from './request-contract'
 import type { EndpointMethod, Header, MockEndpoint, MockResponse } from './types'
 
 type Obj = Record<string, unknown>
@@ -427,6 +428,7 @@ export function generateFromSpec(spec: unknown, opts: GenerateOptions = {}): Gen
           path,
           description: summary.slice(0, 200),
           responses,
+          contract: importRequestContract(item, op, isSwagger2 ? spec : null, value => r.deref(value)),
         }),
       )
     }

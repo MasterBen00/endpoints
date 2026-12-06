@@ -34,6 +34,26 @@ export interface ErrorInjection {
   body: string
 }
 
+export type JsonType = 'null' | 'boolean' | 'object' | 'array' | 'number' | 'integer' | 'string'
+
+export interface JsonRule {
+  type?: JsonType[]
+  required?: string[]
+  properties?: Record<string, JsonRule>
+  items?: JsonRule
+  allOf?: JsonRule[]
+}
+
+export interface RequestParameter {
+  in: 'path' | 'query' | 'header' | 'cookie'
+  name: string
+}
+
+export interface RequestContract {
+  parameters: RequestParameter[]
+  body?: { required: boolean; content: Record<string, JsonRule | null> }
+}
+
 export interface MockEndpoint {
   id: string
   method: EndpointMethod
@@ -44,6 +64,7 @@ export interface MockEndpoint {
   responses: MockResponse[]
   delay: DelayConfig
   error: ErrorInjection
+  contract?: RequestContract
 }
 
 export interface CorsConfig {
@@ -61,6 +82,7 @@ export interface MockDefinition {
   source: 'openapi' | 'manual'
   cors: CorsConfig
   endpoints: MockEndpoint[]
+  strictValidation?: boolean
 }
 
 export interface StoredMock extends MockDefinition {
@@ -92,6 +114,7 @@ export interface MockLogEntry {
   headers: Header[]
   body: string
   bodyTruncated: boolean
+  validationIssues?: string[]
 }
 
 // ---- Webhook inspector ---------------------------------------------------------

@@ -8,6 +8,7 @@ import { hookUrl } from '../../lib/host'
 import CopyButton from '../CopyButton.vue'
 import MethodBadge from '../MethodBadge.vue'
 import BodyView from './BodyView.vue'
+import FixturePanel from './FixturePanel.vue'
 import HmacPanel from './HmacPanel.vue'
 import ReplayPanel from './ReplayPanel.vue'
 
@@ -16,25 +17,35 @@ defineEmits<{ back: [] }>()
 
 const full = ref<CapturedRequest | null>(null)
 const loadingBody = ref(false)
-const tool = ref<'none' | 'replay' | 'hmac'>('none')
+const bodyError = ref('')
+const tool = ref<'none' | 'replay' | 'hmac' | 'fixture'>('none')
+const retry = ref(0)
 
 watch(
-  () => props.request.id,
-  async () => {
+  () => [props.hookId, props.hookKey, props.request.id, retry.value],
+  async (_, _previous, onCleanup) => {
+    let active = true
+    onCleanup(() => { active = false })
+    bodyError.value = ''
     full.value = props.request.body !== null ? props.request : null
+    loadingBody.value = false
     if (props.request.body === null) {
       loadingBody.value = true
       try {
-        full.value = await api.getHookRequest(props.hookId, props.hookKey, props.request.id)
+        const capture = await api.getHookRequest(props.hookId, props.hookKey, props.request.id)
+        if (active) full.value = capture
+      } catch (error) {
+        if (active) bodyError.value = (error as Error).message
       } finally {
-        loadingBody.value = false
+        if (active) loadingBody.value = false
       }
     }
   },
   { immediate: true },
 )
 
-const body = computed(() => (full.value?.body ? fromBase64(full.value.body) : new Uint8Array(0)))
+const fixtureBody = computed(() => full.value?.body == null ? null : fromBase64(full.value.body))
+const body = computed(() => fixtureBody.value ?? new Uint8Array(0))
 const url = computed(() => `${hookUrl(props.hookId)}${props.request.path === '/' ? '' : props.request.path}${props.request.query ? `?${props.request.query}` : ''}`)
 const queryParams = computed(() => [...new URLSearchParams(props.request.query)])
 const curl = () => toCurl({ method: props.request.method, url: url.value, headers: props.request.headers, body: body.value.length ? body.value : null })
@@ -76,12 +87,19 @@ const curl = () => toCurl({ method: props.request.method, url: url.value, header
         <button type="button" class="btn btn-ghost btn-sm" :class="{ '!border-signal': tool === 'hmac' }" @click="tool = tool === 'hmac' ? 'none' : 'hmac'">
           🔏 Verify signature
         </button>
+        <button type="button" class="btn btn-ghost btn-sm" :aria-expanded="tool === 'fixture'" @click="tool = tool === 'fixture' ? 'none' : 'fixture'">
+          Redact &amp; export
+        </button>
         <CopyButton :text="request.id" label="Copy id" />
       </div>
     </header>
 
     <section v-if="tool !== 'none'" class="rounded-3xl border border-line bg-surface-2/50 p-4 sm:p-5">
       <ReplayPanel v-if="tool === 'replay'" :hook-id="hookId" :hook-key="hookKey" :request="request" />
+      <template v-else-if="tool === 'fixture'">
+        <p v-if="loadingBody" class="text-sm text-muted" role="status">Loading body before building the fixture…</p>
+        <FixturePanel v-else :request="full ?? request" :body="fixtureBody" />
+      </template>
       <HmacPanel v-else :headers="request.headers" :body="body" />
     </section>
 
@@ -115,6 +133,10 @@ const curl = () => toCurl({ method: props.request.method, url: url.value, header
 
     <section>
       <p v-if="loadingBody" class="text-sm text-muted">Loading body…</p>
+      <div v-else-if="bodyError" class="flex items-center gap-2">
+        <p class="text-sm text-danger" role="alert">{{ bodyError }}</p>
+        <button type="button" class="btn btn-ghost btn-sm" @click="retry++">Retry body load</button>
+      </div>
       <BodyView v-else :body="body" :content-type="request.contentType" :truncated="request.bodyTruncated" :size="request.size" />
     </section>
   </article>
