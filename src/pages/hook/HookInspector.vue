@@ -81,22 +81,36 @@ const live = useLive(
 // ---- filter ---------------------------------------------------------------------------
 const search = ref('')
 const methodFilter = ref<string>('ALL')
+const pathFilter = ref('')
 const follow = ref(true)
 const methodsSeen = computed(() => [...new Set([
   ...requests.value.map((request) => request.method),
   ...(methodFilter.value === 'ALL' ? [] : [methodFilter.value]),
 ])])
+const paths = computed(() => [...new Set([
+  ...requests.value.map((request) => request.path),
+  ...(pathFilter.value ? [pathFilter.value] : []),
+])].sort())
 
-const methodRequests = computed(() => requests.value.filter(r => methodFilter.value === 'ALL' || r.method === methodFilter.value))
-const indexedRequests = computed(() => methodRequests.value.map(request => ({ request, ...captureSearch(request) })))
+const routeRequests = computed(() => requests.value.filter(request =>
+  (methodFilter.value === 'ALL' || request.method === methodFilter.value)
+  && (!pathFilter.value || request.path === pathFilter.value),
+))
+const indexedRequests = computed(() => routeRequests.value.map(request => ({ request, ...captureSearch(request) })))
 const searchCoverage = computed(() => {
   const incomplete = indexedRequests.value.filter(item => item.coverage !== 'complete').length
-  return incomplete ? `Body search coverage is partial for ${incomplete} of ${methodRequests.value.length} requests. Large bodies loaded separately and binary bodies are excluded. Truncated bodies may only match their stored text.` : ''
+  return incomplete ? `Body search coverage is partial for ${incomplete} of ${routeRequests.value.length} requests. Large bodies loaded separately and binary bodies are excluded. Truncated bodies may only match their stored text.` : ''
 })
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase()
-  return q ? indexedRequests.value.filter(item => item.text.includes(q)).map(item => item.request) : methodRequests.value
+  return q ? indexedRequests.value.filter(item => item.text.includes(q)).map(item => item.request) : routeRequests.value
 })
+
+function clearFilters() {
+  search.value = ''
+  methodFilter.value = 'ALL'
+  pathFilter.value = ''
+}
 
 const selected = computed(() => requests.value.find((r) => r.id === selectedId.value) ?? null)
 
@@ -248,6 +262,10 @@ watch(id, load, { immediate: true })
       <aside ref="listEl" class="card scroll-mt-4 self-start !rounded-3xl p-3 lg:sticky lg:top-4" :class="{ 'hidden lg:block': showDetailOnMobile }">
         <div class="space-y-2 p-1">
           <input v-model="search" type="search" class="field field-sm" placeholder="Search path, headers, body…" aria-label="Search requests" />
+          <select v-model="pathFilter" class="field field-sm" aria-label="Filter requests by path">
+            <option value="">All paths</option>
+            <option v-for="path in paths" :key="path" :value="path">{{ path }}</option>
+          </select>
           <div class="flex flex-wrap items-center gap-1.5">
             <button
               v-for="m in ['ALL', ...methodsSeen]"
@@ -290,7 +308,7 @@ watch(id, load, { immediate: true })
         </ul>
         <p v-if="!filtered.length" class="p-4 text-center text-sm text-muted">
           No requests match.
-          <button type="button" class="underline" @click="search = ''; methodFilter = 'ALL'">Clear filters</button>
+          <button type="button" class="underline" @click="clearFilters">Clear filters</button>
         </p>
       </aside>
 
