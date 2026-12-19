@@ -69,6 +69,15 @@ describe('error injection', () => {
 })
 
 describe('response selection', () => {
+  it('prefers the exact alternate ID even when another response uses it as a name', () => {
+    const endpoint = def.endpoints[0]!
+    const responses = [newResponse({ name: 'alternate' }), newResponse({ id: 'alternate', status: 404 })]
+    const mock = { ...def, endpoints: [{ ...endpoint, responses }] }
+    const result = resolveMock(mock, req('/users/1?__response=alternate'), () => 0)
+    expect(result.status).toBe(404)
+    expect(result.injected).toBe(false)
+  })
+
   it('picks by ?__status, ?__response and the X-Mock-* headers', () => {
     expect(resolveMock(def, req('/users/1?__response=not%20found'), () => 0.99).status).toBe(404)
     expect(resolveMock(def, req('/users/1', { headers: { 'X-Mock-Status': '404' } }), () => 0.99).status).toBe(404)

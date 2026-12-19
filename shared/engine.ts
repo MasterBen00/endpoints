@@ -63,7 +63,7 @@ export function selectResponse(
 ): { response: MockResponse; explicit: boolean; status?: number } {
   const byName = query.get(CONTROL.responseParam) ?? headers.get(CONTROL.responseHeader)
   if (byName) {
-    const r = ep.responses.find((x) => x.name.toLowerCase() === byName.toLowerCase() || x.id === byName)
+    const r = ep.responses.find((x) => x.id === byName) ?? ep.responses.find((x) => x.name.toLowerCase() === byName.toLowerCase())
     if (r) return { response: r, explicit: true }
   }
   const statusRaw = query.get(CONTROL.statusParam) ?? headers.get(CONTROL.statusHeader)

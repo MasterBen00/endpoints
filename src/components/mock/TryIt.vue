@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { shellQuote } from '../../../shared/curl'
+import { CONTROL } from '../../../shared/engine'
 import type { Header, MockEndpoint } from '../../../shared/types'
 import CopyButton from '../CopyButton.vue'
 import JsonView from '../JsonView.vue'
@@ -16,15 +17,27 @@ function samplePath(p: string): string {
 }
 
 const url = ref('')
+const responseId = ref('')
 const body = ref('{\n  "name": "Ada"\n}')
 watch(
   () => [props.endpoint.path, props.baseUrl],
   () => (url.value = props.baseUrl + samplePath(props.endpoint.path)),
   { immediate: true },
 )
+watch(() => props.endpoint.id, () => { responseId.value = ''; result.value = null; error.value = '' })
+
+const selectedResponse = computed(() => props.endpoint.responses.find((response) => response.id === responseId.value))
+function requestUrl() {
+  if (!selectedResponse.value) return url.value
+  const target = new URL(url.value, window.location.href)
+  target.searchParams.set(CONTROL.responseParam, selectedResponse.value.id)
+  return target.href
+}
 
 const curl = computed(() => {
-  const parts = [`curl -i -X ${method.value} ${shellQuote(url.value)}`]
+  let target: string
+  try { target = requestUrl() } catch { return '' }
+  const parts = [`curl -i -X ${method.value} ${shellQuote(target)}`]
   if (hasBody.value && body.value.trim()) parts.push(`-H 'Content-Type: application/json'`, `--data-raw ${shellQuote(body.value)}`)
   return parts.join(' \\\n  ')
 })
@@ -44,7 +57,7 @@ async function send() {
   error.value = ''
   const started = performance.now()
   try {
-    const res = await fetch(url.value, {
+    const res = await fetch(requestUrl(), {
       method: method.value,
       headers: hasBody.value && body.value.trim() ? { 'Content-Type': 'application/json' } : undefined,
       body: hasBody.value && body.value.trim() ? body.value : undefined,
@@ -77,6 +90,15 @@ const pretty = computed(() => {
       <p class="label !mb-0">Try it</p>
       <CopyButton :text="() => curl" label="Copy curl" />
     </div>
+    <label v-if="endpoint.responses.length > 1" class="mt-3 block">
+      <span class="label">Response to request</span>
+      <select v-model="responseId" class="field field-sm">
+        <option value="">Normal behavior</option>
+        <option v-for="response in endpoint.responses" :key="response.id" :value="response.id">
+          {{ response.status }} · {{ response.name }}
+        </option>
+      </select>
+    </label>
     <div class="mt-3 flex flex-col gap-2 sm:flex-row">
       <input v-model="url" class="field field-sm mono min-w-0 flex-1" spellcheck="false" aria-label="Request URL" />
       <button type="button" class="btn btn-primary btn-sm" :disabled="sending" @click="send">{{ sending ? 'Sending…' : `Send ${method}` }}</button>
