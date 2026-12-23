@@ -144,11 +144,21 @@ export async function serveMock(c: Context<{ Bindings: Env }>, id: string, subPa
   const { bytes, truncated } = await readLimited(req.body, 256 * 1024)
   const bodyText = new TextDecoder().decode(bytes)
 
-  const result = resolveMock(mock, { method: req.method, path: subPath, query: url.searchParams, headers: req.headers, bodyText, bodyTruncated: truncated })
+  let result = resolveMock(mock, { method: req.method, path: subPath, query: url.searchParams, headers: req.headers, bodyText, bodyTruncated: truncated })
+  if (result.sequence) {
+    const { endpointId, at } = result.sequence
+    try {
+      result = at(await logStub(c.env, id).countSequenceCall(endpointId))
+    } catch (err) {
+      // Keep the mock working: answer with the default response, as if there were no sequence.
+      console.error(err)
+    }
+  }
   if (result.delayMs > 0) await sleep(result.delayMs)
 
   const extra: Header[] = [['X-Mock-Endpoint', result.endpointId ?? 'none']]
   if (result.injected) extra.push(['X-Mock-Injected-Error', 'true'])
+  if (result.sequenceStep) extra.push(['X-Mock-Sequence-Step', result.sequenceStep])
   const headers = [...result.headers, ...extra, ...corsHeaders(mock.cors, req)]
   log({
     status: result.status,
@@ -229,6 +239,17 @@ mockApi.put('/:id', async (c) => {
   const now = Date.now()
   const next: StoredMock = { ...def, id: m.id, tokenHash: m.tokenHash, createdAt: m.createdAt, updatedAt: now, expiresAt: now + LIMITS.mockTtlDays * DAY_MS }
   await saveMock(c.env, next)
+  // A changed or removed sequence starts again from its first step.
+  const before = new Map(m.endpoints.map((e) => [e.id, JSON.stringify(e.sequence)]))
+  const after = new Map(next.endpoints.map((e) => [e.id, JSON.stringify(e.sequence)]))
+  const changed = [...before].filter(([id, seq]) => seq && seq !== after.get(id)).map(([id]) => id)
+  if (changed.length) {
+    try {
+      await logStub(c.env, m.id).resetSequences(changed)
+    } catch (err) {
+      console.error(err)
+    }
+  }
   return c.json(toView(next))
 })
 
@@ -250,6 +271,13 @@ mockApi.delete('/:id/log', async (c) => {
   const m = await authorized(c)
   if (m instanceof Response) return m
   await logStub(c.env, m.id).clear()
+  return c.json({ ok: true })
+})
+
+mockApi.delete('/:id/sequences/:endpointId', async (c) => {
+  const m = await authorized(c)
+  if (m instanceof Response) return m
+  await logStub(c.env, m.id).resetSequences([c.req.param('endpointId')])
   return c.json({ ok: true })
 })
 

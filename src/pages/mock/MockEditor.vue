@@ -91,6 +91,12 @@ const selected = computed({
   },
 })
 
+/** The live mock already uses the selected endpoint's sequence, so it can be reset. */
+const sequenceSaved = computed(() => {
+  const live = mock.value?.endpoints.find((e) => e.id === selected.value?.id)
+  return !!live?.sequence && JSON.stringify(live.sequence) === JSON.stringify(selected.value?.sequence)
+})
+
 function addEndpoint() {
   if (!draft.value || draft.value.endpoints.length >= LIMITS.endpointsPerMock) return
   const ep = newEndpoint({ path: `/resource-${draft.value.endpoints.length + 1}` })
@@ -109,7 +115,9 @@ function duplicateEndpoint() {
   if (!draft.value || !selected.value || draft.value.endpoints.length >= LIMITS.endpointsPerMock) return
   const copy = JSON.parse(JSON.stringify(selected.value)) as typeof selected.value
   copy.id = shortId()
-  copy.responses.forEach((r) => (r.id = shortId()))
+  const newIds = new Map(copy.responses.map((r) => [r.id, shortId()]))
+  copy.responses.forEach((r) => (r.id = newIds.get(r.id)!))
+  if (copy.sequence) copy.sequence.steps = copy.sequence.steps.map((step) => newIds.get(step) ?? copy.responses[0]!.id)
   const i = draft.value.endpoints.findIndex((e) => e.id === selected.value!.id)
   draft.value.endpoints.splice(i + 1, 0, copy)
   selectedId.value = copy.id
@@ -254,6 +262,9 @@ watch(id, load, { immediate: true })
           :key="selected.id"
           v-model="selected"
           :base-url="baseUrl"
+          :mock-id="id"
+          :token="token"
+          :saved="sequenceSaved"
           @remove="removeEndpoint"
           @duplicate="duplicateEndpoint"
         />

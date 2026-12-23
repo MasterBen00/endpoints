@@ -22,6 +22,7 @@ These tools are linked from [DevTools](https://tools.baniamin.com). They live in
 - **CORS** is on by default and configurable: origins, allowed headers, credentials and max-age. OPTIONS preflight is answered automatically.
 - **Request log**: the last 100 calls, streamed live over a WebSocket.
 - **Imported request validation**: checks required query, path, header and cookie fields plus body presence, media type, JSON syntax, and common JSON shapes. Mismatches appear in the request log while the mock still returns its normal response. Turn on **Strict request validation** in Settings to return 400 for mismatches or 413 when a JSON body exceeds the 256 KB validation limit. The checks cover basic types, required properties, arrays and `allOf`, including local references. They cover a subset of OpenAPI and apply to newly imported contracts.
+- **Response sequences**: an endpoint can answer with its responses in order, for example 503, 503, 200, then repeat the last one or loop. Each answer has an `X-Mock-Sequence-Step` header. Explicit `?__status`, `?__response`, `X-Mock-Status` and `X-Mock-Response` overrides, injected errors and requests rejected by strict validation do not use up a step. **Reset** in the editor, or saving a changed sequence, starts again from step 1.
 - **Try it** panel in the editor, with a copyable curl command.
 
 ### Webhook inspector
@@ -31,6 +32,7 @@ These tools are linked from [DevTools](https://tools.baniamin.com). They live in
 - **Copy as curl**. Binary bodies are piped through `base64 -d`.
 - **Custom response**: status, content type, headers, body and delay, with presets (204, 500, 429 + Retry-After…).
 - **Search and filter** by method or by text across the path, headers and inlined text bodies. The search notes when separate large bodies, binary content or truncation leave coverage incomplete. **Clear history**, **delete inspector**.
+- **Compare** two captured requests: method, path, query, headers and JSON body fields that were added, removed or changed. You can hide fields that usually differ, such as timestamps, ids and signatures. It runs in the browser.
 - **Redact & export** creates a JSON fixture from the selected request in the browser. Review the preview, add field names to redact, and choose which parts to include. Common credential fields are redacted by default. The export omits the source address, capture identifiers, and unsupported or truncated bodies.
 - **HMAC signature check** for Stripe, GitHub, Slack, Shopify and custom headers. It runs with WebCrypto in the browser, so the secret never leaves it.
 
@@ -51,7 +53,7 @@ localhost:5173    ─┤   /h/<hookId>/…   captureHook ─ DO Inspector (histo
 - **Shared logic** (`shared/`): path matching, templating, the mock engine, OpenAPI → endpoints, validation, curl and HMAC. All of it is pure TypeScript and unit-tested.
 - **Storage**:
   - **Workers KV** (`MOCKS`) holds mock definitions as `mock:<id>` with `expirationTtl` = 30 days, reset on every save. Only creating and editing write to KV, so mock calls are reads only.
-  - **Durable Object `MockLog`**, one per mock, keeps the last 100 calls in SQLite and pushes new ones to open editors. An alarm deletes it about 31 days after the last call.
+  - **Durable Object `MockLog`**, one per mock, keeps the last 100 calls in SQLite and pushes new ones to open editors. It also counts calls to endpoints that have a response sequence, with one atomic SQL update per call. An alarm deletes it about 31 days after the last call.
   - **Durable Object `Inspector`**, one per inspector, stores captured requests (bodies as BLOBs), the custom response and the key hash. A hibernating WebSocket streams new requests to the browser. An alarm wipes the inspector after 7 days with no request, no visit and no open tab.
 - **Auth**: secrets are 32 random bytes, base64url-encoded. Only their SHA-256 is stored. The API takes them as `Authorization: Bearer …`. For WebSockets, where browsers can't set headers, the secret is sent as a subprotocol (`token.<secret>`).
 - **Rate limits**: Workers Rate Limiting bindings, which are available on the Free plan:
@@ -68,6 +70,7 @@ localhost:5173    ─┤   /h/<hookId>/…   captureHook ─ DO Inspector (histo
 | Mock definition (stored) | 768 KB |
 | Endpoints per mock | 100 |
 | Responses per endpoint | 10 |
+| Steps per response sequence | 20 |
 | Response body template | 64 KB |
 | Headers per response | 30 |
 | Delay | 10 s |
@@ -155,7 +158,7 @@ Then add the two custom domains as in step 5.
 
 ### Free plan notes
 - **Workers**: 100,000 requests/day. Every mock call, webhook capture and API call counts; static assets do not.
-- **Durable Objects (SQLite)**: free tier included, with limits on requests and rows written per day. Each mock call writes one log row, and each webhook writes one request row. WebSockets use the hibernation API, so idle tabs cost nothing.
+- **Durable Objects (SQLite)**: free tier included, with limits on requests and rows written per day. Each mock call writes one log row (plus one counter row if the endpoint has a response sequence), and each webhook writes one request row. WebSockets use the hibernation API, so idle tabs cost nothing.
 - **KV**: 100,000 reads and 1,000 writes per day. Only creating or saving a mock writes, which caps edits at about 1,000 per day. KV is eventually consistent, so an edit can take up to about 60 s to reach other Cloudflare locations.
 - **Rate Limiting** bindings are available on Free. Limits are per Cloudflare location and approximate.
 - Delays use `setTimeout` (wall time, not CPU time), so a 10 s delay does not use up CPU limits.

@@ -39,6 +39,8 @@ export const api = {
   deleteMock: (id: string, token: string) => call<{ ok: true }>('DELETE', `/api/mocks/${id}`, token),
   mockLog: (id: string, token: string) => call<MockLogEntry[]>('GET', `/api/mocks/${id}/log`, token),
   clearMockLog: (id: string, token: string) => call<{ ok: true }>('DELETE', `/api/mocks/${id}/log`, token),
+  resetSequence: (id: string, token: string, endpointId: string) =>
+    call<{ ok: true }>('DELETE', `/api/mocks/${id}/sequences/${encodeURIComponent(endpointId)}`, token),
 
   createHook: () => call<{ id: string; key: string }>('POST', '/api/hooks'),
   getHook: (id: string, key: string) => call<HookSnapshot>('GET', `/api/hooks/${id}`, key),

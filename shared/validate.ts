@@ -3,7 +3,7 @@
 import { LIMITS } from './limits'
 import { normalizePath } from './matching'
 import { normalizeRequestContract } from './request-contract'
-import { HTTP_METHODS, type CorsConfig, type HookResponseConfig, type EndpointMethod, type Header, type MockDefinition, type MockEndpoint, type MockResponse } from './types'
+import { HTTP_METHODS, type CorsConfig, type HookResponseConfig, type EndpointMethod, type Header, type MockDefinition, type MockEndpoint, type MockResponse, type ResponseSequence } from './types'
 
 export class ValidationError extends Error {}
 
@@ -63,6 +63,18 @@ function response(v: unknown, field: string): MockResponse {
   }
 }
 
+/** Undefined when there is no sequence, so older mocks are stored exactly as before. */
+function sequence(v: unknown, responses: MockResponse[], field: string): ResponseSequence | undefined {
+  if (!isObj(v) || !Array.isArray(v.steps) || v.steps.length === 0) return undefined
+  if (v.steps.length > LIMITS.sequenceSteps) throw new ValidationError(`${field} sequence: at most ${LIMITS.sequenceSteps} steps`)
+  const steps = v.steps.map((s, i) => {
+    const id = str(s, 32, `${field} sequence step ${i + 1}`)
+    if (!responses.some((r) => r.id === id)) throw new ValidationError(`${field} sequence step ${i + 1} uses a response that does not exist`)
+    return id
+  })
+  return { steps, mode: v.mode === 'loop' ? 'loop' : 'hold' }
+}
+
 function endpoint(v: unknown, i: number): MockEndpoint {
   const field = `Endpoint ${i + 1}`
   if (!isObj(v)) throw new ValidationError(`${field} must be an object`)
@@ -75,12 +87,14 @@ function endpoint(v: unknown, i: number): MockEndpoint {
   const error = isObj(v.error) ? v.error : {}
   const mode = delay.mode === 'fixed' || delay.mode === 'random' ? delay.mode : 'none'
   const contract = normalizeRequestContract(v.contract)
+  const responses = v.responses.map((r, j) => response(r, `${field} response ${j + 1}`))
+  const seq = sequence(v.sequence, responses, field)
   return {
     id: str(v.id, 32, `${field} id`) || crypto.randomUUID().slice(0, 8),
     method: method as EndpointMethod,
     path,
     description: str(v.description, 300, `${field} description`),
-    responses: v.responses.map((r, j) => response(r, `${field} response ${j + 1}`)),
+    responses,
     delay: {
       mode,
       ms: int(delay.ms, 0, LIMITS.maxDelayMs, `${field} delay`, 0),
@@ -93,6 +107,7 @@ function endpoint(v: unknown, i: number): MockEndpoint {
       body: str(error.body, 8192, `${field} error body`),
     },
     ...(contract ? { contract } : {}),
+    ...(seq ? { sequence: seq } : {}),
   }
 }
 

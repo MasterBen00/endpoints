@@ -8,17 +8,18 @@ import { hookUrl } from '../../lib/host'
 import CopyButton from '../CopyButton.vue'
 import MethodBadge from '../MethodBadge.vue'
 import BodyView from './BodyView.vue'
+import ComparePanel from './ComparePanel.vue'
 import FixturePanel from './FixturePanel.vue'
 import HmacPanel from './HmacPanel.vue'
 import ReplayPanel from './ReplayPanel.vue'
 
-const props = defineProps<{ hookId: string; hookKey: string; request: CapturedRequest }>()
-defineEmits<{ back: [] }>()
+const props = defineProps<{ hookId: string; hookKey: string; request: CapturedRequest; requests: CapturedRequest[] }>()
+const emit = defineEmits<{ back: []; compare: [] }>()
 
 const full = ref<CapturedRequest | null>(null)
 const loadingBody = ref(false)
 const bodyError = ref('')
-const tool = ref<'none' | 'replay' | 'hmac' | 'fixture'>('none')
+const tool = ref<'none' | 'replay' | 'hmac' | 'fixture' | 'compare'>('none')
 const retry = ref(0)
 
 watch(
@@ -43,6 +44,11 @@ watch(
   },
   { immediate: true },
 )
+
+function toggleCompare() {
+  tool.value = tool.value === 'compare' ? 'none' : 'compare'
+  if (tool.value === 'compare') emit('compare')
+}
 
 const fixtureBody = computed(() => full.value?.body == null ? null : fromBase64(full.value.body))
 const body = computed(() => fixtureBody.value ?? new Uint8Array(0))
@@ -90,6 +96,9 @@ const curl = () => toCurl({ method: props.request.method, url: url.value, header
         <button type="button" class="btn btn-ghost btn-sm" :aria-expanded="tool === 'fixture'" @click="tool = tool === 'fixture' ? 'none' : 'fixture'">
           Redact &amp; export
         </button>
+        <button v-if="requests.length > 1" type="button" class="btn btn-ghost btn-sm" :class="{ '!border-signal': tool === 'compare' }" :aria-expanded="tool === 'compare'" @click="toggleCompare">
+          Compare
+        </button>
         <CopyButton :text="request.id" label="Copy id" />
       </div>
     </header>
@@ -100,6 +109,7 @@ const curl = () => toCurl({ method: props.request.method, url: url.value, header
         <p v-if="loadingBody" class="text-sm text-muted" role="status">Loading body before building the fixture…</p>
         <FixturePanel v-else :request="full ?? request" :body="fixtureBody" />
       </template>
+      <ComparePanel v-else-if="tool === 'compare'" :hook-id="hookId" :hook-key="hookKey" :request="request" :requests="requests" />
       <HmacPanel v-else :headers="request.headers" :body="body" />
     </section>
 

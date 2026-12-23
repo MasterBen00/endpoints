@@ -5,10 +5,11 @@ import { LIMITS } from '../../../shared/limits'
 import { HTTP_METHODS, type MockEndpoint } from '../../../shared/types'
 import HeadersEditor from '../HeadersEditor.vue'
 import StatusBadge from '../StatusBadge.vue'
+import SequenceEditor from './SequenceEditor.vue'
 import TryIt from './TryIt.vue'
 
 const ep = defineModel<MockEndpoint>({ required: true })
-defineProps<{ baseUrl: string }>()
+defineProps<{ baseUrl: string; mockId: string; token: string | null; saved: boolean }>()
 defineEmits<{ remove: []; duplicate: [] }>()
 
 const METHODS = ['ANY', ...HTTP_METHODS.filter((m) => m !== 'OPTIONS')]
@@ -34,6 +35,10 @@ function removeResponse(id: string) {
   if (ep.value.responses.length <= 1) return
   ep.value.responses = ep.value.responses.filter((r) => r.id !== id)
   activeId.value = ep.value.responses[0]!.id
+  if (ep.value.sequence) {
+    ep.value.sequence.steps = ep.value.sequence.steps.filter((step) => step !== id)
+    if (!ep.value.sequence.steps.length) delete ep.value.sequence
+  }
 }
 
 function makeDefault(id: string) {
@@ -159,6 +164,8 @@ const bodySize = computed(() => new Blob([active.value.body]).size)
         </div>
       </div>
     </div>
+
+    <SequenceEditor v-model="ep" :mock-id="mockId" :token="token" :saved="saved" />
 
     <!-- Behaviour -->
     <div class="grid gap-4 md:grid-cols-2">

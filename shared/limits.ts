@@ -7,6 +7,7 @@ export const LIMITS = {
   mockBytes: 768 * 1024,
   endpointsPerMock: 100,
   responsesPerEndpoint: 10,
+  sequenceSteps: 20,
   /** One response body template. */
   responseBodyBytes: 64 * 1024,
   headersPerResponse: 30,

@@ -4,7 +4,7 @@ import { LIMITS } from './limits'
 import { findEndpoint, pathExists } from './matching'
 import { inspectRequestContract } from './request-contract'
 import { renderTemplate } from './template'
-import type { DelayConfig, Header, MockDefinition, MockEndpoint, MockResponse } from './types'
+import type { DelayConfig, Header, MockDefinition, MockEndpoint, MockResponse, ResponseSequence } from './types'
 
 export interface MockRequest {
   method: string
@@ -25,6 +25,13 @@ export interface MockResult {
   responseName: string | null
   injected: boolean
   validationIssues?: string[]
+  /**
+   * Set only when this call uses up a step of the endpoint's sequence. Count the call, then answer with
+   * `at(count)`. Until then the result holds the default response.
+   */
+  sequence?: { endpointId: string; at: (count: number) => MockResult }
+  /** Position in the sequence, for example "2/3". */
+  sequenceStep?: string
 }
 
 /** Query params / headers that steer the mock and are hidden from templates. */
@@ -78,6 +85,12 @@ export function selectResponse(
     }
   }
   return { response: ep.responses[0]!, explicit: false }
+}
+
+/** Zero-based step for the nth call (n starts at 1). */
+export function sequenceIndex({ steps, mode }: ResponseSequence, count: number): number {
+  const n = Math.max(1, Math.floor(count) || 1) - 1
+  return mode === 'loop' ? n % steps.length : Math.min(n, steps.length - 1)
 }
 
 function parseBody(text: string, contentType: string): unknown {
@@ -178,23 +191,39 @@ export function resolveMock(def: MockDefinition, req: MockRequest, random: () =>
     }
   }
 
-  const r = selected.response
-  const isJson = /json/i.test(r.contentType)
-  const headers: Header[] = r.headers
-    .filter(([k]) => k.trim())
-    .map(([k, v]): Header => [k.trim(), renderTemplate(v, ctx).replace(/[\r\n]/g, ' ')])
-  if (!hasHeader(headers, 'content-type') && r.contentType) {
-    const ct = r.contentType.includes('charset') || !/^(text\/|application\/(json|xml|javascript))/.test(r.contentType) ? r.contentType : `${r.contentType}; charset=utf-8`
-    headers.unshift(['Content-Type', ct])
+  const answer = (r: MockResponse): MockResult => {
+    const isJson = /json/i.test(r.contentType)
+    const headers: Header[] = r.headers
+      .filter(([k]) => k.trim())
+      .map(([k, v]): Header => [k.trim(), renderTemplate(v, ctx).replace(/[\r\n]/g, ' ')])
+    if (!hasHeader(headers, 'content-type') && r.contentType) {
+      const ct = r.contentType.includes('charset') || !/^(text\/|application\/(json|xml|javascript))/.test(r.contentType) ? r.contentType : `${r.contentType}; charset=utf-8`
+      headers.unshift(['Content-Type', ct])
+    }
+    return {
+      status: r.status,
+      headers,
+      body: renderTemplate(r.body, ctx, { json: isJson }),
+      delayMs,
+      endpointId: ep.id,
+      responseName: r.name,
+      injected: false,
+      ...validationLog,
+    }
   }
+
+  const result = answer(selected.response)
+  const sequence = ep.sequence
+  if (selected.explicit || !sequence?.steps.length) return result
   return {
-    status: r.status,
-    headers,
-    body: renderTemplate(r.body, ctx, { json: isJson }),
-    delayMs,
-    endpointId: ep.id,
-    responseName: r.name,
-    injected: false,
-    ...validationLog,
+    ...result,
+    sequence: {
+      endpointId: ep.id,
+      at: (count) => {
+        const i = sequenceIndex(sequence, count)
+        const response = ep.responses.find((r) => r.id === sequence.steps[i]) ?? ep.responses[0]!
+        return { ...answer(response), sequenceStep: `${i + 1}/${sequence.steps.length}` }
+      },
+    },
   }
 }

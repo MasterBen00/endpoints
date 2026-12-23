@@ -1,5 +1,5 @@
 // One Durable Object per mock: keeps the last ~100 calls and streams new ones
-// to open editors over a hibernating WebSocket.
+// to open editors over a hibernating WebSocket. Also counts calls to endpoints with a response sequence.
 
 import { DurableObject } from 'cloudflare:workers'
 import { DAY_MS, LIMITS } from '../shared/limits'
@@ -17,9 +17,24 @@ export class MockLog extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
   }
 
-  /** Also run after deleteAll(), which drops the table while this instance stays alive. */
+  /** Also run after deleteAll(), which drops the tables while this instance stays alive. */
   private createTables(): void {
     this.sql.exec('CREATE TABLE IF NOT EXISTS log (seq INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL)')
+    this.sql.exec('CREATE TABLE IF NOT EXISTS sequence_calls (endpoint TEXT PRIMARY KEY, calls INTEGER NOT NULL)')
+  }
+
+  /** Counts one call to an endpoint with a sequence and returns the new total. One statement, so parallel calls never share a step. */
+  async countSequenceCall(endpointId: string): Promise<number> {
+    return this.sql
+      .exec<{ calls: number }>(
+        'INSERT INTO sequence_calls (endpoint, calls) VALUES (?, 1) ON CONFLICT (endpoint) DO UPDATE SET calls = calls + 1 RETURNING calls',
+        endpointId,
+      )
+      .one().calls
+  }
+
+  async resetSequences(endpointIds: string[]): Promise<void> {
+    for (const id of endpointIds) this.sql.exec('DELETE FROM sequence_calls WHERE endpoint = ?', id)
   }
 
   async append(entry: NewLogEntry): Promise<void> {

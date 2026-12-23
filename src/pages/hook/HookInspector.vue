@@ -313,7 +313,7 @@ watch(id, load, { immediate: true })
       </aside>
 
       <section ref="detailEl" class="card min-w-0 scroll-mt-4 !rounded-3xl p-4 sm:p-6" :class="{ 'hidden lg:block': !showDetailOnMobile }">
-        <RequestDetail v-if="selected && key" :key="selected.id" :hook-id="id" :hook-key="key" :request="selected" @back="backToList" />
+        <RequestDetail v-if="selected && key" :key="selected.id" :hook-id="id" :hook-key="key" :request="selected" :requests="requests" @back="backToList" @compare="follow = false" />
         <p v-else class="py-16 text-center text-muted">Select a request.</p>
       </section>
     </div>

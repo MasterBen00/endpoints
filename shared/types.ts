@@ -54,6 +54,14 @@ export interface RequestContract {
   body?: { required: boolean; content: Record<string, JsonRule | null> }
 }
 
+/** Answers calls with these responses in order. Absent = always the default response. */
+export interface ResponseSequence {
+  /** Response ids; the same response may appear more than once. */
+  steps: string[]
+  /** After the last step: keep repeating it, or start again. */
+  mode: 'hold' | 'loop'
+}
+
 export interface MockEndpoint {
   id: string
   method: EndpointMethod
@@ -65,6 +73,7 @@ export interface MockEndpoint {
   delay: DelayConfig
   error: ErrorInjection
   contract?: RequestContract
+  sequence?: ResponseSequence
 }
 
 export interface CorsConfig {

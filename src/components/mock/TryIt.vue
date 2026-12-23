@@ -74,6 +74,8 @@ async function send() {
   }
 }
 
+const sequenceStep = computed(() => result.value?.headers.find(([k]) => k === 'x-mock-sequence-step')?.[1])
+
 const pretty = computed(() => {
   if (!result.value) return ''
   try {
@@ -111,6 +113,7 @@ const pretty = computed(() => {
         <span class="font-mono text-muted">{{ result.ms }} ms</span>
         <span v-if="result.headers.some(([k]) => k === 'x-mock-injected-error')" class="chip !text-danger">injected error</span>
         <span v-if="result.headers.some(([k]) => k === 'access-control-allow-origin')" class="chip">CORS ✓</span>
+        <span v-if="sequenceStep" class="chip">step {{ sequenceStep }}</span>
       </div>
       <JsonView v-if="pretty" :text="pretty" max-height="18rem" />
       <details class="text-sm">
