@@ -177,3 +177,7 @@ public/     favicon, _headers (CSP), theme-init.js, robots.txt
 ---
 
 Made by [Baniamin Shams](https://baniamin.com) · more tools at [tools.baniamin.com](https://tools.baniamin.com)
+
+## Licence
+
+The code is open source under the [MIT licence](LICENSE).
